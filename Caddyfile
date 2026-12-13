@@ -1,0 +1,100 @@
+# 全局配置
+{
+    admin localhost:2019
+
+    order geoip2_vars first
+
+    # Only configure databaseDirectory and editionIDs when autoupdate is not desired.
+    #
+    # To allow simultaneous lookups across multiple databases,
+    # editionIDs can be set to a comma-separated list of database editions.
+    geoip2 {
+	    # "accountId": 0,
+	    "databaseDirectory": "",
+	    "licenseKey": "",
+	    "lockFile": "",
+	    "editionID": [""],
+	    "updateUrl": "",
+	    # "updateFrequency": 0
+    }
+}
+
+# =============== 公共安全配置片段 ===============
+(common_config) {
+    header {
+        Permissions-Policy "interest-cohort=()"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        X-XSS-Protection "1; mode=block"
+        -Server
+        -Via
+        -Alt-Svc
+    }
+    log {
+        output file /var/log/caddy/global.log {
+            roll_size 50mb
+            roll_keep 5
+            roll_keep_for 720h
+        }
+    }
+}
+:80 {
+  # - strict: Always ignore the 'X-Forwarded-For' header.
+  # - wild: Trust the 'X-Forwarded-For' header if it exists.
+  # - trusted_proxies: Trust the 'X-Forwarded-For' header only if trusted_proxies is valid.
+  #   See: https://caddyserver.com/docs/caddyfile/options#trusted-proxies
+  # - default: trusted_proxies
+  geoip2_vars strict
+
+  # Add country and state code to the header.
+  header geoip-country "{geoip2.country_code}"
+  header geoip-subdivision "{geoip2.subdivisions_1_iso_code}"
+
+  # Respond to anyone in the US and Canada, but not from Ohio.
+  @geofilter expression ({geoip2.country_code} == "US" || {geoip2.country_code} == "CN") && {geoip2.subdivisions_1_iso_code} != "OH"
+
+  respond @geofilter "hello everyone except Ohioan:
+    geoip2.country_code:{geoip2.country_code}
+    geoip2.country_name:{geoip2.country_name}
+    geoip2.city_geoname_id:{geoip2.city_geoname_id}
+    geoip2.city_name:{geoip2.city_name}
+    geoip2.location_latitude:{geoip2.location_latitude}
+    geoip2.location_longitude:{geoip2.location_longitude}
+    geoip2.location_time_zone:{geoip2.location_time_zone}"
+}
+
+# *.domain.com {
+# 	encode gzip
+# 	crowdsec
+# 	geoip2_vars trusted_proxies
+
+# 	# Add country and state code to the header
+# 	header geoip-country "{geoip2.country_code}"
+
+# 	log {
+# 		output file /var/log/caddy/access.log
+# 	}
+
+# 	@geoip expression {geoip2.country_code} !=  "DE"
+# 	handle @geoip {
+# 		abort
+# 	}
+
+# 	@url1 host url1.domain.com
+# 	handle @url1 {
+# 		reverse_proxy container:9999
+# 	}
+
+# 	@url2 host url2.domain.com
+# 	handle @url2 {
+# 		reverse_proxy container:8888
+# 	}
+
+# 	handle {
+# 		abort
+# 	}
+# }
+
+
+import /etc/caddy/conf/*.conf
